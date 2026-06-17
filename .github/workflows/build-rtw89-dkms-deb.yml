@@ -1,0 +1,54 @@
+name: Build RTW89 DKMS Deb
+
+"on":
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build rtw89 DKMS package
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            dkms \
+            fakeroot
+
+      - name: Read DKMS package metadata
+        id: dkms
+        run: |
+          module="$(awk -F= '/^PACKAGE_NAME=/{gsub(/"/, "", $2); print $2}' dkms.conf)"
+          version="$(awk -F= '/^PACKAGE_VERSION=/{gsub(/"/, "", $2); print $2}' dkms.conf)"
+          echo "module=${module}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Building ${module}/${version}"
+
+      - name: Build source-only DKMS Debian package
+        run: |
+          sudo dkms add .
+          sudo dkms mkdeb \
+            -m "${{ steps.dkms.outputs.module }}" \
+            -v "${{ steps.dkms.outputs.version }}" \
+            --source-only
+
+      - name: Collect package artifacts
+        run: |
+          mkdir -p artifacts
+          sudo find "/var/lib/dkms/${{ steps.dkms.outputs.module }}/${{ steps.dkms.outputs.version }}" \
+            -type f \
+            \( -name "*.deb" -o -name "*.changes" -o -name "*.buildinfo" \) \
+            -exec cp -v {} artifacts/ \;
+          ls -lh artifacts
+
+      - name: Upload Debian package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rtw89-dkms-deb
+          path: artifacts/*
+          if-no-files-found: error
