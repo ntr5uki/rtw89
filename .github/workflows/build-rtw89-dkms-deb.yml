@@ -17,33 +17,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential \
-            dkms \
-            fakeroot
+            dpkg-dev
 
-      - name: Read DKMS package metadata
-        id: dkms
+      - name: Build DKMS Debian package
+        env:
+          DEBIAN_REVISION: 1+github${{ github.run_number }}
         run: |
-          module="$(awk -F= '/^PACKAGE_NAME=/{gsub(/"/, "", $2); print $2}' dkms.conf)"
-          version="$(awk -F= '/^PACKAGE_VERSION=/{gsub(/"/, "", $2); print $2}' dkms.conf)"
-          echo "module=${module}" >> "$GITHUB_OUTPUT"
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
-          echo "Building ${module}/${version}"
-
-      - name: Build source-only DKMS Debian package
-        run: |
-          sudo dkms add .
-          sudo dkms mkdeb \
-            -m "${{ steps.dkms.outputs.module }}" \
-            -v "${{ steps.dkms.outputs.version }}" \
-            --source-only
-
-      - name: Collect package artifacts
-        run: |
-          mkdir -p artifacts
-          sudo find "/var/lib/dkms/${{ steps.dkms.outputs.module }}/${{ steps.dkms.outputs.version }}" \
-            -type f \
-            \( -name "*.deb" -o -name "*.changes" -o -name "*.buildinfo" \) \
-            -exec cp -v {} artifacts/ \;
+          chmod +x ./packaging/debian-dkms/build-deb.sh
+          ./packaging/debian-dkms/build-deb.sh
           ls -lh artifacts
 
       - name: Upload Debian package artifact
